@@ -643,9 +643,24 @@ nvmlReturn_t nvmlDeviceGetDecoderUtilization(nvmlDevice_t device, unsigned int *
     pthread_mutex_lock(&g_lock);
     nvmlReturn_t rc = check_ready_device(device);
     pthread_mutex_unlock(&g_lock);
-    return (rc != NVML_SUCCESS) ? rc : NVML_ERROR_NOT_SUPPORTED;
+    if (rc != NVML_SUCCESS) {
+        return rc;
+    }
+
+    nouveau_metrics_t snap;
+    if (!read_fresh_snapshot(&snap) || !(snap.valid_flags & NOUVEAU_FLAG_DEC_UTIL)) {
+        return NVML_ERROR_NOT_SUPPORTED;
+    }
+
+    *utilization = snap.dec_util_pct;
+    *samplingPeriodUs = 500000u;
+    return NVML_SUCCESS;
 }
 
+/*
+ * The C79 has no hardware video encoder. btop only draws the DEC meter when
+ * the encoder query also succeeds, so report a constant 0% (encoder never busy).
+ */
 nvmlReturn_t nvmlDeviceGetEncoderUtilization(nvmlDevice_t device, unsigned int *utilization,
                                              unsigned int *samplingPeriodUs) {
     if (!utilization || !samplingPeriodUs) {
@@ -654,5 +669,10 @@ nvmlReturn_t nvmlDeviceGetEncoderUtilization(nvmlDevice_t device, unsigned int *
     pthread_mutex_lock(&g_lock);
     nvmlReturn_t rc = check_ready_device(device);
     pthread_mutex_unlock(&g_lock);
-    return (rc != NVML_SUCCESS) ? rc : NVML_ERROR_NOT_SUPPORTED;
+    if (rc != NVML_SUCCESS) {
+        return rc;
+    }
+    *utilization = 0u;
+    *samplingPeriodUs = 500000u;
+    return NVML_SUCCESS;
 }

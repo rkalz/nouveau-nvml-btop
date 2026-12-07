@@ -8,7 +8,7 @@
 #define NOUVEAU_METRICS_TMP "/run/nouveau-nvml/metrics.tmp"
 
 #define NOUVEAU_METRICS_MAGIC 0x4E564D4C55493031ULL
-#define NOUVEAU_METRICS_VERSION 1u
+#define NOUVEAU_METRICS_VERSION 2u
 
 #define NOUVEAU_FLAG_UTIL       (1u << 0)
 #define NOUVEAU_FLAG_CORE_CLK   (1u << 1)
@@ -16,6 +16,7 @@
 #define NOUVEAU_FLAG_MEM_CLK    (1u << 3)
 #define NOUVEAU_FLAG_VIDEO_CLK  (1u << 4)
 #define NOUVEAU_FLAG_PSTATE     (1u << 5)
+#define NOUVEAU_FLAG_DEC_UTIL   (1u << 6)
 
 typedef struct nouveau_metrics {
     uint64_t magic;
@@ -29,7 +30,7 @@ typedef struct nouveau_metrics {
     uint32_t mem_mhz;
     uint32_t video_mhz;
     uint32_t pstate;
-    uint32_t reserved;
+    uint32_t dec_util_pct;
     char device_name[64];
 } nouveau_metrics_t;
 

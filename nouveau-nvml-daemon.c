@@ -18,7 +18,13 @@
 #include <time.h>
 #include <unistd.h>
 
-#define PGRAPH_STATUS_OFFSET 0x400700u
+#define PGRAPH_STATUS_OFFSET    0x400700u
+#define MSVLD_IDLESTATE_OFFSET  0x08404cu
+#define MSVLD_HWCFG_OFFSET      0x084108u
+#define MSPDEC_IDLESTATE_OFFSET 0x08504cu
+#define MSPDEC_HWCFG_OFFSET     0x085108u
+#define MSPPP_IDLESTATE_OFFSET  0x08604cu
+#define MSPPP_HWCFG_OFFSET      0x086108u
 #define BAR0_MIN_SIZE (PGRAPH_STATUS_OFFSET + 4u)
 #define SAMPLE_COUNT 125u
 #define SAMPLE_INTERVAL_NS 4000000L /* 4 ms -> 500 ms window */
@@ -325,6 +331,28 @@ int main(void) {
 
     const volatile uint32_t *pgraph_status =
         (const volatile uint32_t *)((const uint8_t *)bar0 + PGRAPH_STATUS_OFFSET);
+    const volatile uint32_t *msvld_idle =
+        (const volatile uint32_t *)((const uint8_t *)bar0 + MSVLD_IDLESTATE_OFFSET);
+    const volatile uint32_t *mspdec_idle =
+        (const volatile uint32_t *)((const uint8_t *)bar0 + MSPDEC_IDLESTATE_OFFSET);
+    const volatile uint32_t *msppp_idle =
+        (const volatile uint32_t *)((const uint8_t *)bar0 + MSPPP_IDLESTATE_OFFSET);
+    const volatile uint32_t *msvld_hwcfg =
+        (const volatile uint32_t *)((const uint8_t *)bar0 + MSVLD_HWCFG_OFFSET);
+    const volatile uint32_t *mspdec_hwcfg =
+        (const volatile uint32_t *)((const uint8_t *)bar0 + MSPDEC_HWCFG_OFFSET);
+    const volatile uint32_t *msppp_hwcfg =
+        (const volatile uint32_t *)((const uint8_t *)bar0 + MSPPP_HWCFG_OFFSET);
+
+    bool has_vp3 = false;
+    if (gpu_is_runtime_active(runtime_status_path)) {
+        uint32_t c0 = *msvld_hwcfg;
+        uint32_t c1 = *mspdec_hwcfg;
+        uint32_t c2 = *msppp_hwcfg;
+        has_vp3 = ((c0 != 0u && c0 != 0xffffffffu) ||
+                   (c1 != 0u && c1 != 0xffffffffu) ||
+                   (c2 != 0u && c2 != 0xffffffffu));
+    }
 
     struct timespec sleep_req = { .tv_sec = 0, .tv_nsec = SAMPLE_INTERVAL_NS };
 
@@ -336,12 +364,31 @@ int main(void) {
         snprintf(metrics.device_name, sizeof(metrics.device_name), "%s", device_name);
 
         if (gpu_is_runtime_active(runtime_status_path)) {
+            if (!has_vp3) {
+                uint32_t c0 = *msvld_hwcfg;
+                uint32_t c1 = *mspdec_hwcfg;
+                uint32_t c2 = *msppp_hwcfg;
+                has_vp3 = ((c0 != 0u && c0 != 0xffffffffu) ||
+                           (c1 != 0u && c1 != 0xffffffffu) ||
+                           (c2 != 0u && c2 != 0xffffffffu));
+            }
             uint32_t busy = 0;
+            uint32_t dec_busy = 0;
             uint32_t count = 0;
             for (uint32_t i = 0; i < SAMPLE_COUNT && running; i++) {
                 uint32_t val = *pgraph_status;
                 if ((val & 1u) != 0u) {
                     busy++;
+                }
+                if (has_vp3) {
+                    uint32_t d0 = *msvld_idle;
+                    uint32_t d1 = *mspdec_idle;
+                    uint32_t d2 = *msppp_idle;
+                    if ((d0 != 0u && d0 != 0xffffffffu) ||
+                        (d1 != 0u && d1 != 0xffffffffu) ||
+                        (d2 != 0u && d2 != 0xffffffffu)) {
+                        dec_busy++;
+                    }
                 }
                 count++;
                 nanosleep(&sleep_req, NULL);
@@ -357,12 +404,25 @@ int main(void) {
             metrics.mem_util_pct = 0u;
             metrics.valid_flags |= NOUVEAU_FLAG_UTIL;
 
+            if (has_vp3) {
+                uint32_t dutil = (count > 0u) ? ((dec_busy * 100u + count / 2u) / count) : 0u;
+                if (dutil > 100u) {
+                    dutil = 100u;
+                }
+                metrics.dec_util_pct = dutil;
+                metrics.valid_flags |= NOUVEAU_FLAG_DEC_UTIL;
+            }
+
             parse_pstate_file(card_num, &metrics);
         } else {
             metrics.gpu_util_pct = 0u;
             metrics.mem_util_pct = 0u;
+            metrics.dec_util_pct = 0u;
             metrics.pstate = 32u;
             metrics.valid_flags |= NOUVEAU_FLAG_UTIL;
+            if (has_vp3) {
+                metrics.valid_flags |= NOUVEAU_FLAG_DEC_UTIL;
+            }
             struct timespec idle_req = { .tv_sec = 0, .tv_nsec = 500000000L };
             nanosleep(&idle_req, NULL);
             if (!running) {
