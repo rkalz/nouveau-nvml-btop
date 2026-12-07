@@ -1,0 +1,4 @@
+nouveau-nvml-daemon
+libnvidia-ml.so
+libnvidia-ml.so.1
+*.o

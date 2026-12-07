@@ -1,0 +1,19 @@
+[Unit]
+Description=Nouveau GPU Telemetry Daemon for btop NVML Shim
+After=local-fs.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/nouveau-nvml-daemon
+RuntimeDirectory=nouveau-nvml
+RuntimeDirectoryMode=0755
+Restart=on-failure
+RestartSec=3
+Nice=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target
